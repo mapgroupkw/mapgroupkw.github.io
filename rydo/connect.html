@@ -1,0 +1,59 @@
+<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta name="robots" content="noindex"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ربط رقم واتساب الشركة بالمساعد</title><style>
+body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;max-width:820px;margin:0 auto;padding:24px 18px 60px;line-height:1.75;color:#1d2433;background:#fff}
+h1{font-size:1.6rem;margin:.2em 0}h2{font-size:1.15rem;margin-top:1.6em}section.en{direction:ltr;text-align:left;border-top:1px solid #dfe3ea;margin-top:2.5em;padding-top:1em}
+.muted{color:#5b6475;font-size:.92rem}ul{padding-inline-start:1.3em}a{color:#0b5cad}.box{background:#f4f6fa;border-radius:10px;padding:14px 16px}
+button{font:inherit;font-size:1.05rem;padding:12px 22px;border:0;border-radius:8px;background:#1877f2;color:#fff;cursor:pointer}button:disabled{background:#9db8e0}
+.ok{color:#0a7a3d}.err{color:#b42318}
+</style></head><body>
+<h1>ربط رقم واتساب الشركة بالمساعد</h1>
+<div class="box"><b>قبل البدء:</b><ul>
+<li>حدّث تطبيق WhatsApp Business على الهاتف إلى الإصدار 2.24.17 أو أحدث، وخذ نسخة احتياطية للمحادثات.</li>
+<li>سيبقى التطبيق والمحادثات على الهاتف كما هي. الأجهزة المرتبطة (WhatsApp Web وغيرها) ستُفصل مرة واحدة، ثم يُعاد ربطها من جديد. WhatsApp for Windows غير مدعوم بعد الربط.</li>
+<li>عند السؤال عن مشاركة سجل المحادثات السابقة، اختر <b>عدم المشاركة</b> (المساعد لا يحتاجه).</li>
+<li>لا تُدخل أي رمز أو كلمة مرور في هذه الصفحة. كل الإدخال يتم في نافذة Facebook وتطبيق الهاتف.</li></ul></div>
+<p><button id="go" type="button">ابدأ الربط عبر Facebook</button></p>
+<p id="status" class="muted">لم يبدأ الربط بعد.</p>
+<script type="application/json" id="cfg">{"appId":"1595427438935451","configId":"1743359157392985","version":"v21.0","k":null,"apiBase":"https://erp.tail6f24db.ts.net"}</script>
+<script>
+(function(){
+  var cfg = JSON.parse(document.getElementById("cfg").textContent);
+  var st = document.getElementById("status"), btn = document.getElementById("go");
+  var session = {}, linkOk = Boolean(cfg.k), sdkOk = false;
+  function show(t, cls){ st.textContent = t; st.className = cls || "muted"; }
+  function ready(){ btn.disabled = !(linkOk && sdkOk); }
+  if (!cfg.k) {
+    cfg.k = new URLSearchParams(location.search).get("k") || "";
+    if (!cfg.k) show("هذه الصفحة تعمل فقط برابط الربط الخاص الذي يصلك من فريق رايدو.", "err");
+    else fetch(cfg.apiBase + "/p/api/link?k=" + encodeURIComponent(cfg.k)).then(function(r){ return r.json(); })
+      .then(function(j){ linkOk = Boolean(j.valid); if (!linkOk) show("رابط الربط غير صالح أو منتهٍ أو مستخدم. اطلب رابطاً جديداً.", "err"); ready(); })
+      .catch(function(){ show("تعذر الاتصال بالخادم للتحقق من الرابط.", "err"); });
+  }
+  window.addEventListener("message", function(ev){
+    if (!/^https:\/\/([a-z0-9-]+\.)*facebook\.com$/.test(ev.origin)) return;
+    try { var d = JSON.parse(ev.data); } catch (e) { return; }
+    if (d && d.type === "WA_EMBEDDED_SIGNUP") {
+      session = { event: d.event, waba_id: d.data && d.data.waba_id, phone_number_id: d.data && d.data.phone_number_id, error: d.data && d.data.error_message };
+      if (d.event === "CANCEL") show("أُلغي الربط قبل اكتماله. لم يتغير شيء.", "err");
+    }
+  });
+  window.fbAsyncInit = function(){ FB.init({ appId: cfg.appId, autoLogAppEvents: true, xfbml: false, version: cfg.version }); sdkOk = true; ready(); };
+  btn.disabled = true;
+  btn.onclick = function(){
+    show("جارٍ فتح نافذة Facebook...");
+    FB.login(function(resp){
+      if (!resp.authResponse || !resp.authResponse.code) { show("لم يكتمل تسجيل الدخول. لم يتغير شيء.", "err"); return; }
+      show("جارٍ إكمال الربط والتحقق...");
+      setTimeout(function(){
+        fetch(cfg.apiBase + "/p/api/exchange", { method: "POST", headers: { "content-type": "application/json", "x-requested-with": "rydo-connect" },
+          body: JSON.stringify({ k: cfg.k, code: resp.authResponse.code, waba_id: session.waba_id, phone_number_id: session.phone_number_id, event: session.event }) })
+          .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
+          .then(function(x){ if (x.ok) show("تم الربط: " + (x.j.display_phone || "") + " - " + (x.j.summary || ""), "ok"); else show("تعذر إكمال الربط: " + (x.j.error || ""), "err"); })
+          .catch(function(){ show("تعذر الاتصال بالخادم.", "err"); });
+      }, 600);
+    }, { config_id: cfg.configId, response_type: "code", override_default_response_type: true,
+         extras: { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" } });
+  };
+})();
+</script>
+<script async defer crossorigin="anonymous" src="https://connect.facebook.net/en_US/sdk.js"></script></body></html>
